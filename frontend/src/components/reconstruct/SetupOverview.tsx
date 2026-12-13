@@ -1,3 +1,4 @@
+import type { ReferenceAnalysis } from '../../lib/analysis'
 import { cameraControls, type Inventory } from '../../lib/inventory'
 import type { PhotographySetup, SceneObject } from '../../lib/setup'
 
@@ -21,7 +22,7 @@ function Placement({ object, unit, itemName }: { object: SceneObject; unit: stri
   )
 }
 
-export function SetupOverview({ setup, inventory }: { setup: PhotographySetup; inventory: Inventory }) {
+export function SetupOverview({ setup, inventory, elements }: { setup: PhotographySetup; inventory: Inventory; elements?: ReferenceAnalysis['elements'] }) {
   const { bounds, objects } = setup.scene
   const items = new Map(inventory.equipment.items.map(({ id, name }) => [id, name]))
   return (
@@ -58,6 +59,17 @@ export function SetupOverview({ setup, inventory }: { setup: PhotographySetup; i
           </details>
         )
       })}
+      {setup.reference_decisions?.some((decision) => decision.status !== 'represented') && (
+        <details className="setup-section studio-detail reference-compromises" open>
+          <summary>Reference compromises</summary>
+          <ul>{setup.reference_decisions.filter((decision) => decision.status !== 'represented').map((decision) => (
+            <li key={decision.reference_id}>
+              <strong>{elements?.find(({ id }) => id === decision.reference_id)?.label ?? decision.reference_id} · {decision.status === 'unavailable' ? 'Unavailable' : decision.status === 'unresolved' ? 'Confirm before shooting' : 'Substitute'}</strong>
+              <p>{decision.explanation}</p>
+            </li>
+          ))}</ul>
+        </details>
+      )}
       <details className="setup-section setup-tradeoffs studio-detail">
         <summary>Tradeoffs &amp; checks</summary>
         <ul>{setup.compromises.map((note, index) => <li key={index}>{note}</li>)}</ul>

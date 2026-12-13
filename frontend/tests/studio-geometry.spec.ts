@@ -57,3 +57,29 @@ test('labels stay inside the viewport and give selection first choice', () => {
     }
   }
 })
+
+test('angled projection lifts elevation and preserves the working coordinate system through orbit', async () => {
+  const { studioProjection, localPoint } = await import('../src/components/studio/projection')
+  const view = studioProjection(bounds, desktop, 0)
+  const origin = view({ x: 2, y: 1, z: 0 })
+  expect(view({ x: 2, y: 1, z: 1 }).y).toBeLessThan(origin.y)
+  expect(view({ x: 2, y: 2, z: 0 }).y).toBeLessThan(origin.y)
+  expect(view({ x: 3, y: 1, z: 0 }).x).toBeGreaterThan(origin.x)
+  expect(view({ x: 2, y: 2, z: 0 }).depth).toBeLessThan(origin.depth)
+  const reversed = studioProjection(bounds, desktop, 180)
+  expect(reversed({ x: 3, y: 1, z: 0 }).x).toBeLessThan(reversed({ x: 2, y: 1, z: 0 }).x)
+  expect(localPoint({ x: 2, y: 1, z: 0 }, 90, 0, 1, .5).x).toBeCloseTo(3)
+})
+
+test('camera and steerable light keep target-derived directions after projection changes', async () => {
+  const { sceneHeading } = await import('../src/components/studio/sceneAim')
+  const { miniatureSize } = await import('../src/components/studio/miniatures')
+  const subject = { id: 'subject', category: 'subject', x: 3, y: 2, heading: 0 } as import('../src/lib/setup').SceneObject
+  const camera = { id: 'camera', category: 'camera', x: 1, y: 2, heading: 180 } as import('../src/lib/setup').SceneObject
+  const light = { id: 'light', category: 'light', x: 3, y: 1, heading: 90, target_id: 'subject' } as import('../src/lib/setup').SceneObject
+  const scene = { bounds, objects: [subject, camera, light] }
+  expect(sceneHeading(camera, scene)).toBe(90)
+  expect(sceneHeading(light, scene)).toBe(0)
+  expect(miniatureSize('bottle', subject, bounds).height).toBeGreaterThan(miniatureSize('plate', subject, bounds).height)
+  expect(miniatureSize('block', { ...subject, footprint: { width: 2, depth: 1, height: .7 } }, bounds)).toMatchObject({ width: 2, depth: 1, height: .7 })
+})

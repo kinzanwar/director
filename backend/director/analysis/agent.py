@@ -22,6 +22,15 @@ In inferences, estimate light direction from the viewer's perspective, apparent 
 softness, and camera perspective such as relative height or angle. For each, cite a visible
 cue and assign low, medium, or high confidence. State when evidence is ambiguous or
 insufficient. Never invent exact settings, lens focal length, distances, or equipment.
+
+In elements, record up to eight compositionally or photographically significant elements.
+Use stable short IDs and concise object names. Give compositionally important props their own
+elements even if already mentioned in observations. Prioritize the subject and its physical
+relationships before incidental details. For a subject inside a container on a surface, list all
+three separately and link the subject to the container with inside and the container to the
+surface with on. Apply the same child-to-parent convention to other observable relationships.
+Separate background and strongly evidenced light. Omit incidental items. These are reference observations, not user resources.
+Describe apparent size without inferring real dimensions from pixels.
 """
 
 FENCED_JSON = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
@@ -62,11 +71,12 @@ class VisualAnalyst:
                     ],
                 },
             ],
-            max_tokens=1800,
+            max_tokens=2400,
         )
         analysis = parse_analysis(content)
         return ReferenceAnalysis(
             observations=analysis.observations,
             inferences=analysis.inferences,
+            elements=analysis.elements,
             measurements=reference.measurements,
         )

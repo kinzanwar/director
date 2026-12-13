@@ -1,4 +1,5 @@
 import asyncio
+from typing import Literal
 
 import httpx
 
@@ -22,7 +23,9 @@ class GatewayBusy(GatewayError):
 
 
 class InvalidGatewayResponse(GatewayError):
-    pass
+    def __init__(self, reason: Literal["invalid", "truncated", "empty", "envelope", "filtered"] = "invalid"):
+        super().__init__(reason)
+        self.reason = reason
 
 
 class GatewayClient:
@@ -62,9 +65,24 @@ class GatewayClient:
 
         try:
             choice = response.json()["choices"][0]
-            text = choice["message"]["content"]
-            if choice.get("finish_reason") == "length" or not isinstance(text, str) or not text.strip():
-                raise InvalidGatewayResponse
-            return text
+            finish = choice.get("finish_reason")
+            if finish == "length":
+                raise InvalidGatewayResponse("truncated")
+            if finish == "content_filter":
+                raise InvalidGatewayResponse("filtered")
+            message = choice["message"]
+            if not isinstance(message, dict):
+                raise InvalidGatewayResponse("envelope")
+            if message.get("refusal"):
+                raise InvalidGatewayResponse("filtered")
+            content = message.get("content")
+            if isinstance(content, list) and all(isinstance(part, dict) and part.get("type") == "text"
+                                                  and isinstance(part.get("text"), str) for part in content):
+                content = "".join(part["text"] for part in content)
+            if content is None or isinstance(content, str) and not content.strip():
+                raise InvalidGatewayResponse("empty")
+            if not isinstance(content, str):
+                raise InvalidGatewayResponse("envelope")
+            return content
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
-            raise InvalidGatewayResponse from None
+            raise InvalidGatewayResponse("envelope") from None

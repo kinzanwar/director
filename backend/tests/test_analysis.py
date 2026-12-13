@@ -53,7 +53,7 @@ def analysis_payload():
 def test_accepts_structured_json_and_an_enclosing_json_fence(analysis_payload):
     raw = json.dumps(analysis_payload)
     expected = parse_analysis(raw)
-    assert expected.model_dump() == analysis_payload
+    assert expected.model_dump() == {**analysis_payload, "elements": []}
     assert parse_analysis(f"```json\n{raw}\n```") == expected
 
 
@@ -121,15 +121,25 @@ def test_gateway_network_failures(failure, expected):
         asyncio.run(request_gateway(respond))
 
 
-@pytest.mark.parametrize("body", [
-    "not json",
-    '{"choices":[]}',
-    '{"choices":[{"message":{"content":null}}]}',
-    '{"choices":[{"finish_reason":"length","message":{"content":"truncated"}}]}',
+@pytest.mark.parametrize(("body", "reason"), [
+    ("not json", "envelope"),
+    ('{"choices":[]}', "envelope"),
+    ('{"choices":[{"message":{"content":null}}]}', "empty"),
+    ('{"choices":[{"finish_reason":"length","message":{"content":"truncated"}}]}', "truncated"),
+    ('{"choices":[{"finish_reason":"length"}]}', "truncated"),
+    ('{"choices":[{"finish_reason":"content_filter","message":{"content":null}}]}', "filtered"),
 ])
-def test_gateway_rejects_unusable_completion(body):
-    with pytest.raises(InvalidGatewayResponse):
+def test_gateway_rejects_unusable_completion(body, reason):
+    with pytest.raises(InvalidGatewayResponse) as caught:
         asyncio.run(request_gateway(lambda _: httpx.Response(200, text=body)))
+    assert caught.value.reason == reason
+
+
+def test_gateway_accepts_text_parts_without_echoing_nontext_content():
+    parts = [{"type": "text", "text": "first"}, {"type": "text", "text": "second"}]
+    def respond(_):
+        return httpx.Response(200, json={"choices": [{"message": {"content": parts}}]})
+    assert asyncio.run(request_gateway(respond)) == "firstsecond"
 
 
 def png_bytes():

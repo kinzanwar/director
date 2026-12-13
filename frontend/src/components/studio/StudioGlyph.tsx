@@ -1,12 +1,16 @@
+import { architecturalForms, type ArchitecturalForm } from './architecturalForms'
 import type { Inventory } from '../../lib/inventory'
 import type { SceneObject } from '../../lib/setup'
 
-export type Glyph = 'phone' | 'camera' | 'person' | 'pet' | 'product' | 'window' | 'softbox' | 'ring'
-  | 'led' | 'flash' | 'lamp' | 'diffuser' | 'reflector' | 'umbrella' | 'backdrop' | 'surface' | 'stand' | 'prop' | 'light' | 'table' | 'basket' | 'curtain' | 'cat' | 'dog'
+export type Glyph = ArchitecturalForm | 'phone' | 'camera' | 'person' | 'pet' | 'product' | 'window' | 'softbox' | 'ring'
+  | 'led' | 'flash' | 'lamp' | 'diffuser' | 'reflector' | 'umbrella' | 'backdrop' | 'surface' | 'stand' | 'prop' | 'light' | 'table' | 'basket' | 'curtain' | 'cat' | 'dog' | 'chair'
 
 export function objectGlyph(object: SceneObject, inventory: Inventory): Glyph {
   const item = inventory.equipment.items.find(({ id }) => id === object.item_id)
   const name = `${item?.name ?? ''} ${object.label}`.toLowerCase()
+  if (object.source === 'ambient') return 'daylight'
+  if (object.form && object.form in architecturalForms &&
+    ['subject', 'prop', 'background', 'support'].includes(object.category)) return object.form
   if (object.appearance && (
     (object.category === 'subject' && ['cat', 'dog', 'person', 'product'].includes(object.appearance))
     || (object.category === 'background' && object.appearance === 'table')
@@ -16,11 +20,17 @@ export function objectGlyph(object: SceneObject, inventory: Inventory): Glyph {
   switch (object.category) {
     case 'camera': return inventory.equipment.camera_type === 'smartphone' ? 'phone' : 'camera'
     case 'subject':
+      if (/group|team|crowd/.test(name)) return 'group'
+      if (/seated|sitting person/.test(name)) return 'seated'
+      if (/bottle|perfume/.test(name)) return 'bottle'
+      if (/plate|dish|food/.test(name)) return 'plate'
+      if (/mountain|landscape|dune|tree/.test(name)) return 'terrain'
+      if (/facade|building|structure|architecture/.test(name)) return 'block'
       if (/\bcat\b/.test(name)) return 'cat'
       if (/\bdog\b/.test(name)) return 'dog'
       if (inventory.environment.subject_type === 'animal') return 'pet'
       if (inventory.environment.subject_type === 'object' || inventory.environment.subject_type === 'food') return 'product'
-      return 'person'
+      return inventory.environment.subject_type === 'person' || /portrait|person|model|human/.test(name) ? 'person' : 'block'
     case 'window': return 'window'
     case 'light':
       if (/ring/.test(name)) return 'ring'
@@ -34,9 +44,9 @@ export function objectGlyph(object: SceneObject, inventory: Inventory): Glyph {
       if (/umbrella/.test(name)) return 'umbrella'
       if (/reflect|bounce/.test(name)) return 'reflector'
       return 'diffuser'
-    case 'background': return /table\b/.test(name) ? 'table' : /surface|counter|tabletop|platform/.test(name) ? 'surface' : 'backdrop'
+    case 'background': return /hill|terrain|tree|rock|ground|landscape/.test(name) ? 'terrain' : /wall|facade/.test(name) ? 'plane' : /chair|stool/.test(name) ? 'chair' : /table\b/.test(name) ? 'table' : /surface|counter|tabletop|platform/.test(name) ? 'surface' : 'backdrop'
     case 'support': return 'stand'
-    case 'prop': return /basket/.test(name) ? 'basket' : 'prop'
+    case 'prop': return /basket/.test(name) ? 'basket' : /chair|stool/.test(name) ? 'chair' : /bottle|perfume/.test(name) ? 'bottle' : /plate|dish/.test(name) ? 'plate' : /bowl|container|planter/.test(name) ? 'vessel' : 'block'
   }
 }
 
@@ -48,6 +58,22 @@ export function StudioGlyph({ kind, materials }: { kind: Glyph; materials: strin
   const amber = '#d9bc79'
   const cream = '#e4d9bd'
   return <g className="studio-symbol" stroke={edge} strokeWidth="1.2" strokeLinejoin="round" strokeLinecap="round">
+    {kind in architecturalForms && (
+      <g fill={`url(#${materials}-metal)`}>
+        {kind === 'group' ? [-12, 0, 12].map((x) => <g key={x}><ellipse cx={x} cy="3" rx="6" ry="11" /><circle cx={x} cy="-5" r="4" fill="#b9aa8d" /></g>)
+          : kind === 'seated' ? <><rect x="-10" y="-8" width="20" height="21" rx="3" /><ellipse cy="-3" rx="7" ry="9" fill="#b9aa8d" /></>
+          : kind === 'bottle' ? <><rect x="-10" y="-11" width="20" height="24" rx="3" /><rect x="-5" y="-13" width="10" height="10" rx="2" fill="#b9aa8d" /></>
+          : kind === 'plane' ? <path d="M-25-3h50v6h-50z" />
+          : kind === 'terrain' ? <path d="M-23 8l5-17 18-6 20 7 4 16-18 7z" />
+          : kind === 'block' || kind === 'tapered' ? <rect x="-17" y="-10" width="34" height="20" rx={kind === 'tapered' ? '5' : '2'} />
+          : <><ellipse rx={kind === 'daylight' ? 9 : 17} ry={kind === 'daylight' ? 9 : 12} fill={kind === 'daylight' ? '#bdaf7d' : undefined} />
+              {(kind === 'plate' || kind === 'vessel') && <ellipse rx="13" ry="8" fill="#827e68" />}</>}
+      </g>
+    )}
+    {kind === 'chair' && <>
+      <rect x="-15" y="-13" width="30" height="29" rx="3" fill={`url(#${materials}-wood)`} />
+      <path d="M-13-14h26M-13-10h26M-12 13v5m24-5v5" stroke="#c5a77e" strokeWidth="2"/>
+    </>}
     {kind === 'table' && <>
       <rect x="-25" y="-17" width="50" height="36" rx="5" fill="#372319" stroke="#3e2a1f"/>
       <path d="M-23 16v4m46-4v4M-23-13v-4m46 4v-4" stroke="#402a20" strokeWidth="4"/>

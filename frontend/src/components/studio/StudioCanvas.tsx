@@ -1,7 +1,10 @@
+import { sceneHeading } from './sceneAim'
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
 import type { Inventory } from '../../lib/inventory'
 import type { Scene, SceneObject } from '../../lib/setup'
-import { fitRoom, gridStep, placeLabels, scenePoint, viewPoint, wallHeading, zoomAt, type Point, type Size, type Viewport } from './geometry'
+import { fitRoom, gridStep, placeLabels, scenePoint, viewPoint, zoomAt, type Point, type Size, type Viewport } from './geometry'
+import { AngledScene } from './AngledScene'
+import type { StudioMode } from './projection'
 import { displayLabel, relationDepth, symbolScale } from './scenePresentation'
 import { objectGlyph, StudioGlyph } from './StudioGlyph'
 
@@ -31,7 +34,7 @@ function Guidance({ entry, length, active, camera, gradient }: {
 
 }
 
-export function StudioCanvas({ scene, inventory, view, setView, selected, onSelect, overlays }: {
+export function StudioCanvas({ scene, inventory, view, setView, selected, onSelect, overlays, mode, orbit }: {
   scene: Scene
   inventory: Inventory
   view: Viewport
@@ -39,6 +42,8 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
   selected: string | null
   onSelect: (value: string | null) => void
   overlays: Overlays
+  mode: StudioMode
+  orbit: number
 }) {
   const id = `studio-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   const board = useRef<HTMLDivElement>(null)
@@ -54,7 +59,7 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
       object,
       point: scenePoint(object, room),
       kind: objectGlyph(object, inventory),
-      heading: object.category === 'window' ? wallHeading(object, scene.bounds, object.heading) : object.heading,
+      heading: sceneHeading(object, scene),
     }))
     .map((entry) => ({ ...entry, symbol: symbolScale(entry.object, entry.kind, room.scale, room, scene.bounds) }))
     .sort((a, b) => relationDepth(a.object, byId) - relationDepth(b.object, byId)
@@ -86,7 +91,7 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
   }, [])
 
   function startPan(event: PointerEvent<SVGSVGElement>) {
-    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('[data-scene-object], [data-scene-label]')) return
+    if (!event.isPrimary || event.button !== 0 || (event.target as Element).closest('[data-scene-object], [data-scene-label], [data-scene-pick]')) return
     event.currentTarget.setPointerCapture(event.pointerId)
     drag.current = { pointer: event.pointerId, origin: { x: event.clientX, y: event.clientY }, initial: view.pan, moved: false }
   }
@@ -134,10 +139,12 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
   return (
     <div ref={board} className={`studio-board${panning ? ' studio-panning' : ''}`}>
       <svg viewBox={`0 0 ${size.width} ${size.height}`} tabIndex={0} role="group"
-        aria-label="Overhead studio diagram. Use arrow keys to pan, plus or minus to zoom, and Tab to select equipment."
+        aria-label={`${mode === 'studio' ? 'Angled' : 'Overhead'} studio diagram. Use arrow keys to pan, plus or minus to zoom, and Tab to select equipment.`}
         onPointerDown={startPan} onPointerMove={movePan}
         onPointerUp={(event) => finishPan(event, true)} onLostPointerCapture={finishPan}
         onKeyDown={keyboard}>
+        {mode === 'studio' ? <AngledScene id={id} scene={scene} inventory={inventory} size={size} orbit={orbit}
+          view={view} overlays={overlays} selected={selected} onSelect={onSelect} transform={transform} /> : <>
         <defs>
           <pattern id={`${id}-grid`} width={step} height={step} x={room.x} y={room.y + room.height} patternUnits="userSpaceOnUse">
             <path d={`M${step} 0H0V${step}`} stroke="#a0a38a" strokeOpacity=".15" strokeWidth="1" fill="none" />
@@ -178,14 +185,14 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
             fill="#141712" rx="3" />
           <rect x={room.x} y={room.y} width={room.width} height={room.height} fill={`url(#${id}-floor)`}
             stroke="#a2a588" strokeWidth={scene.bounds.unit === 'relative' ? 1.1 : 2.1}
-            strokeDasharray={scene.bounds.unit === 'relative' ? '5 4' : undefined} />
+            strokeDasharray={scene.bounds.unit === 'relative' || inventory.environment.location === 'outdoor' ? '5 4' : undefined} />
           <path d={`M${room.x} ${room.y + room.height + 2}h${room.width}`} stroke="#777c63" strokeOpacity=".55" strokeWidth="3" />
           {overlays.grid && <rect data-testid="studio-grid" x={room.x} y={room.y} width={room.width} height={room.height} fill={`url(#${id}-grid)`} />}
           <g clipPath={`url(#${id}-room)`} pointerEvents="none">
             {entries.map((entry) => {
               const { category, source } = entry.object
               const camera = category === 'camera'
-              const light = category === 'window' || (category === 'light' && source !== 'ambient')
+              const light = category === 'window' || (category === 'light' && source !== 'ambient') || (objectGlyph(entry.object, inventory) === 'reflector' && !!entry.object.target_id)
               if (!(camera && overlays.framing) && !(light && overlays.coverage)) return null
               return <Guidance key={entry.object.id} entry={entry} length={Math.min(Math.hypot(room.width, room.height) * .78, 620)}
                 active={selected === entry.object.id} camera={camera}
@@ -212,7 +219,10 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
                 <title>{object.label}{object.fixed ? ' · Fixed' : ''}</title>
                 <g transform={`scale(${symbol.x} ${symbol.y})`}>
                   <rect x="-26" y="-21" width="52" height="42" rx="5" className="studio-hit" />
-                  <g filter={`url(#${id}-contact)`}><StudioGlyph kind={kind} materials={id} /></g>
+                  <g filter={`url(#${id}-contact)`} transform={object.category === 'subject' ? `rotate(${-heading})` : undefined}>
+                    <StudioGlyph kind={kind} materials={id} />
+                  </g>
+                  {object.category === 'subject' && <path d="M0-19v-8m-3 3 3-3 3 3" fill="none" stroke="#d1d4aa" strokeWidth="1.15" />}
                 </g>
                 {object.fixed && <path className="studio-fixed" transform={`translate(${symbol.x * 21} ${symbol.y * 13})`}
                   d="M-4 0v7h8V0zM-2 0v-2a2 2 0 0 1 4 0v2" />}
@@ -234,6 +244,7 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
             )
           })}
         </g>
+        </>}
       </svg>
     </div>
   )

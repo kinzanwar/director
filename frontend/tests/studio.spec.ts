@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url'
 import { expect, test } from '@playwright/test'
 import type { PhotographySetup, SceneObject } from '../src/lib/setup'
+import { sceneHeading } from '../src/components/studio/sceneAim'
 import type { ReferenceAnalysis } from '../src/lib/analysis'
 
 test.use({ hasTouch: true })
@@ -28,6 +29,37 @@ function obj(id: string, label: string, category: SceneObject['category'], x: nu
 }
 
 const relative = { unit: 'relative', width: 1, depth: 1, height: null } as const
+const simpleCamera = obj('camera', 'Phone camera', 'camera', .46, .19, 0, { target_id: 'subject' })
+const sideWindow = obj('window', 'Side window', 'window', 0, .68, 90, { fixed: true, source: 'window', role: 'primary' })
+const daylight = obj('daylight', 'Daylight', 'light', .12, .76, 90, { fixed: true, source: 'ambient', role: 'primary' })
+const worktop = obj('table', 'Work table', 'background', .55, .62, 0, { fixed: true, source: 'fixed_surface', appearance: 'table', footprint: { width: .62, depth: .38 } })
+
+const extraCases = [
+  { name: 'seated portrait in window light', width: 1440, subjectGlyph: 'seated',
+    objects: [simpleCamera, obj('subject', 'Seated sitter', 'subject', .55, .62, 190, { form: 'seated', relation: { kind: 'on', parent_id: 'chair' } }),
+      obj('chair', 'Chair', 'background', .55, .62, 190, { fixed: true, source: 'fixed_surface' }), sideWindow] },
+  { name: 'perfume and decorative forms', width: 1440, subjectGlyph: 'bottle',
+    objects: [simpleCamera, obj('subject', 'Perfume bottle', 'subject', .55, .62, 180, { form: 'bottle', relation: { kind: 'on', parent_id: 'table' } }),
+      worktop, obj('decor', 'Ceramic bowl', 'prop', .73, .65, 180, { form: 'vessel', relation: { kind: 'on', parent_id: 'table' } })] },
+  { name: 'food with tabletop objects', width: 390, subjectGlyph: 'plate',
+    objects: [simpleCamera, obj('subject', 'Main plate', 'subject', .55, .62, 180, { form: 'plate', relation: { kind: 'on', parent_id: 'table' } }),
+      worktop, obj('bowl', 'Side bowl', 'prop', .72, .58, 0, { form: 'vessel', size_hint: 'small', relation: { kind: 'on', parent_id: 'table' } }),
+      obj('carafe', 'Glass carafe', 'prop', .36, .55, 0, { form: 'bottle', relation: { kind: 'on', parent_id: 'table' } })] },
+  { name: 'outdoor portrait with daylight', width: 1440, subjectGlyph: 'person', outdoor: true,
+    objects: [simpleCamera, obj('subject', 'Portrait subject', 'subject', .57, .63, 200, { appearance: 'person' }), daylight,
+      obj('background', 'Rocky slope', 'background', .35, .76, 0, { form: 'terrain', fixed: true, source: 'fixed_surface' })] },
+  { name: 'outdoor group', width: 390, subjectGlyph: 'group', outdoor: true,
+    objects: [simpleCamera, obj('subject', 'Group of people', 'subject', .55, .63, 190, { form: 'group' }), daylight] },
+  { name: 'unfamiliar object and unknown measurements', width: 1440, subjectGlyph: 'tapered',
+    unavailable: 'The reference plinth is unavailable. Place the subject on confirmed open ground and preserve the negative space.',
+    objects: [simpleCamera, obj('subject', 'Uncatalogued sculpture', 'subject', .51, .64, 210,
+      { form: 'tapered', size_hint: 'large', confidence: 'low' })] },
+  { name: 'architectural exterior', width: 1440, subjectGlyph: 'block', outdoor: true,
+    objects: [simpleCamera, obj('subject', 'Building facade', 'subject', .56, .71, 180, { form: 'block', size_hint: 'large' }), daylight] },
+  { name: 'outdoor terrain study', width: 390, subjectGlyph: 'terrain', outdoor: true,
+    objects: [simpleCamera, obj('subject', 'Distant ridge', 'subject', .55, .74, 180, { form: 'terrain' }), daylight] },
+] as const
+
 const cases = [
   {
     name: 'phone with a stationary window',
@@ -76,12 +108,13 @@ const cases = [
       obj('subject', 'Tabletop product', 'subject', .5, .66, 180),
     ],
   },
+  ...extraCases.map((scenario) => ({ ...scenario, camera: 'Smartphone' as const, glyph: 'phone' as const, bounds: relative })),
 ] as const
 
 for (const scenario of cases) {
   test(`studio renders and inspects ${scenario.name}`, async ({ page }, testInfo) => {
     const setup: PhotographySetup = {
-      title: 'Soft window study',
+      title: scenario.name,
       direction: 'Shape a quiet, low-key frame',
       strategy: 'Place the camera and subject first; check the direction of any available light.',
       framing: 'Leave space above the subject.', lens_id: null, settings: [],
@@ -89,11 +122,22 @@ for (const scenario of cases) {
       compromises: ['The shadow edge may differ from the reference.'],
       clarifications: scenario.objects.length === 2 ? ['Is there any usable fixed light?'] : [],
       clearance_check: null, optional_household_alternative: null,
+      reference_decisions: 'unavailable' in scenario ? [
+        { reference_id: 'plinth', status: 'unavailable', object_id: null, explanation: scenario.unavailable },
+      ] : [],
     }
     let setupRequests = 0
-    await page.route('**/api/reference/analysis', (route) => route.fulfill({ json: analysisFixture }))
+    await page.route('**/api/reference/analysis', (route) => route.fulfill({ json: {
+      ...analysisFixture,
+      elements: 'unavailable' in scenario ? [{ id: 'plinth', label: 'Plinth', role: 'surface', evidence: 'It separates the sculpture from the ground.', confidence: 'high' }] : [],
+    } }))
     await page.route('**/api/reconstruct/setup', (route) => {
       setupRequests += 1
+      if ('unavailable' in scenario && setupRequests === 1) {
+        return route.fulfill({ status: 502, json: {
+          detail: 'Setup generation could not complete a valid plan. Your analysis and inventory are still available.',
+        } })
+      }
       return route.fulfill({ json: setup })
     })
     await page.setViewportSize({ width: scenario.width, height: scenario.width > 500 ? 1000 : 844 })
@@ -118,8 +162,9 @@ for (const scenario of cases) {
       if (item.category === 'support') await page.getByText('Supports & accessories', { exact: false }).first().click()
       await page.getByRole('button', { name: item.id === 'curtain' ? 'Curtain' : item.label, exact: true }).click()
     }
-    if ('subjectType' in scenario || scenario.bounds.unit === 'm' || scenario.objects.some(({ category }) => category === 'window')) {
+    if ('outdoor' in scenario || 'subjectType' in scenario || scenario.bounds.unit === 'm' || scenario.objects.some(({ category }) => category === 'window')) {
       await page.getByRole('button', { name: 'Space & subject', exact: true }).click()
+      if ('outdoor' in scenario) await page.getByLabel('Shooting location').selectOption('outdoor')
       if ('subjectType' in scenario) await page.getByLabel('Subject type').selectOption(scenario.subjectType)
       if (scenario.bounds.unit === 'm') {
         await page.getByText('Measured dimensions', { exact: false }).click()
@@ -135,9 +180,19 @@ for (const scenario of cases) {
     }
     await page.getByRole('button', { name: 'Creative brief', exact: true }).click()
     await page.getByRole('button', { name: 'Generate setup' }).click()
+    if ('unavailable' in scenario) {
+      await expect(page.getByRole('alert')).toContainText('Your analysis and inventory are still available.')
+      await page.getByRole('link', { name: 'View analysis' }).click()
+      await expect(page.getByRole('link', { name: 'Continue to Reconstruct' })).toBeVisible()
+      await page.getByRole('link', { name: 'Continue to Reconstruct' }).click()
+      await page.getByRole('button', { name: 'Equipment', exact: true }).click()
+      await expect(page.getByRole('radio', { name: scenario.camera, exact: true })).toBeChecked()
+      await page.getByRole('button', { name: 'Creative brief', exact: true }).click()
+      await page.getByRole('button', { name: 'Retry setup' }).click()
+    }
 
     const canvas = page.getByRole('region', { name: 'Studio canvas', exact: true })
-    const diagram = canvas.getByRole('group', { name: /Overhead studio diagram/ })
+    const diagram = canvas.getByRole('group', { name: /studio diagram/ })
     const camera = diagram.getByRole('button', { name: scenario.objects[0].label })
     const inspector = page.getByRole('region', { name: 'Studio inspector' })
     await expect(page.getByRole('heading', { name: 'The studio' })).toBeVisible()
@@ -145,7 +200,13 @@ for (const scenario of cases) {
     await expect(inspector.getByRole('article', { name: setup.title })).toBeVisible()
     await expect(canvas.locator('[data-scene-object]')).toHaveCount(scenario.objects.length)
     await expect(camera).toHaveAttribute('data-glyph', scenario.glyph)
-    await expect(camera).toHaveAttribute('transform', new RegExp(`rotate\\(${scenario.objects[0].heading}\\)`))
+    await expect(canvas.getByTestId('studio-viewport')).toHaveAttribute('data-projection', 'angled')
+    await expect(camera).toHaveAttribute('data-heading', String(sceneHeading(scenario.objects[0], setup.scene)))
+    if ('outdoor' in scenario) await expect(canvas.getByText('Outdoor working area · relative scale')).toBeVisible()
+    if ('unavailable' in scenario) await expect(inspector.getByText(scenario.unavailable)).toBeVisible()
+    if ('subjectGlyph' in scenario) {
+      await expect(canvas.locator('[data-scene-object="subject"]')).toHaveAttribute('data-glyph', scenario.subjectGlyph)
+    }
     if ('subjectType' in scenario) {
       await expect(canvas.locator('[data-scene-object="subject"]')).toHaveAttribute('data-glyph', scenario.subjectType === 'animal' ? 'cat' : 'product')
     }
@@ -181,6 +242,21 @@ for (const scenario of cases) {
       await page.screenshot({ path: testInfo.outputPath('studio.png'), fullPage: true })
     }
 
+    const currentObject = await page.getByLabel('Inspect scene object').inputValue()
+    const cameraMarker = await camera.getAttribute('transform')
+    await canvas.getByRole('button', { name: 'Orbit right' }).click()
+    await expect(camera).not.toHaveAttribute('transform', cameraMarker!)
+    await expect(page.getByLabel('Inspect scene object')).toHaveValue(currentObject)
+    await canvas.getByRole('button', { name: 'Overhead', exact: true }).click()
+    await expect(diagram).toHaveAttribute('aria-label', /Overhead studio diagram/)
+    await expect(camera).toHaveAttribute('transform', /rotate/)
+    await expect(page.getByLabel('Inspect scene object')).toHaveValue(currentObject)
+    if (process.env.DIRECTOR_CAPTURE_SCREENSHOTS && scenario.objects.some(({ id }) => id === 'basket')) {
+      await page.screenshot({ path: testInfo.outputPath('overhead.png'), fullPage: true })
+    }
+    await canvas.getByRole('button', { name: 'Studio', exact: true }).click()
+    await expect(diagram).toHaveAttribute('aria-label', /Angled studio diagram/)
+    await expect(page.getByLabel('Inspect scene object')).toHaveValue(currentObject)
     await canvas.getByRole('button', { name: 'Grid', exact: true }).click()
     await canvas.getByRole('button', { name: 'Labels', exact: true }).click()
     if (process.env.DIRECTOR_CAPTURE_SCREENSHOTS) {
@@ -215,7 +291,7 @@ for (const scenario of cases) {
     await expect(canvas.getByTestId('studio-label').first()).toBeVisible()
     await expect(canvas.locator('.studio-framing')).toHaveCount(1)
     await expect(canvas.locator('.studio-coverage')).toHaveCount(
-      scenario.objects.filter(({ category }) => category === 'light' || category === 'window').length,
+      scenario.objects.filter(({ category }) => category === 'light' || category === 'window').length - ('outdoor' in scenario ? 1 : 0),
     )
     await expect(inspector.getByRole('article', { name: setup.title })).toBeVisible()
     if (scenario.objects.some(({ id }) => id === 'basket')) {
@@ -241,6 +317,6 @@ for (const scenario of cases) {
       await page.screenshot({ path: testInfo.outputPath('cat-mobile.png'), fullPage: true })
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
     }
-    expect(setupRequests).toBe(1)
+    expect(setupRequests).toBe('unavailable' in scenario ? 2 : 1)
   })
 }

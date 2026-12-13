@@ -27,6 +27,15 @@ export type Estimate = {
 }
 
 export type ReferenceAnalysis = {
+  elements?: {
+    id: string
+    label: string
+    role: 'subject' | 'prop' | 'surface' | 'background' | 'light'
+    evidence: string
+    confidence: Estimate['confidence']
+    relation?: 'inside' | 'on' | 'behind' | 'in_front_of' | 'beside' | null
+    related_id?: string | null
+  }[]
   observations: {
     lighting: string
     shadows: string

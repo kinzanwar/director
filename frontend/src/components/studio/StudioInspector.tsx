@@ -1,8 +1,10 @@
+import type { ReferenceAnalysis } from '../../lib/analysis'
 import { cameraControls, type Inventory } from '../../lib/inventory'
 import type { PhotographySetup, SceneObject } from '../../lib/setup'
 import { SetupOverview } from '../reconstruct/SetupOverview'
 import { relationLabels } from './scenePresentation'
-import { directionLabel, wallHeading } from './geometry'
+import { aimTarget, sceneHeading } from './sceneAim'
+import { directionLabel } from './geometry'
 
 const units = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 3 })
 const objectNames = {
@@ -10,7 +12,8 @@ const objectNames = {
   modifier: 'Light modifier', background: 'Background', prop: 'Prop', support: 'Support',
 }
 
-export function StudioInspector({ id, setup, inventory, object, onSelect }: {
+export function StudioInspector({ id, setup, inventory, object, onSelect, analysis }: {
+  analysis: ReferenceAnalysis | null
   id: string
   setup: PhotographySetup
   inventory: Inventory
@@ -19,7 +22,8 @@ export function StudioInspector({ id, setup, inventory, object, onSelect }: {
 }) {
   const { bounds, objects } = setup.scene
   const parent = objects.find(({ id }) => id === object?.relation?.parent_id)
-  const heading = object?.category === 'window' ? wallHeading(object, bounds, object.heading) : object?.heading
+  const heading = object ? sceneHeading(object, setup.scene) : undefined
+  const target = object ? aimTarget(object, objects) : undefined
   const inventoryItem = inventory.equipment.items.find((item) => item.id === object?.item_id)
   const lens = inventory.equipment.items.find(({ id }) => id === setup.lens_id)
   return (
@@ -45,8 +49,10 @@ export function StudioInspector({ id, setup, inventory, object, onSelect }: {
               <button type="button" className="planning-text-button" onClick={() => onSelect(parent.id)}>{parent.label}</button>
             </dd></div>}
             <div><dt>{object.category === 'window' ? 'Light enters toward' : 'Faces'}</dt>
-              <dd>{heading !== undefined && directionLabel(heading)}</dd></div>
+              <dd>{heading !== undefined && directionLabel(heading)}{target && ` · toward ${target.label}`}</dd></div>
             {object.elevation !== null && <div><dt>Proposed height</dt><dd>{units.format(object.elevation)} {bounds.unit}</dd></div>}
+            {object.confidence && <div><dt>Placement confidence</dt><dd>{object.confidence}</dd></div>}
+            <div><dt>Scale</dt><dd>{object.footprint ? `Supplied footprint · ${units.format(object.footprint.width)} × ${units.format(object.footprint.depth)} ${bounds.unit === 'relative' ? 'relative units' : bounds.unit}` : 'Illustrative proportions'}</dd></div>
             <div><dt>Purpose</dt><dd>{object.purpose}</dd></div>
             {object.category === 'camera' && <>
               <div><dt>Framing</dt><dd>{setup.framing}</dd></div>
@@ -67,7 +73,7 @@ export function StudioInspector({ id, setup, inventory, object, onSelect }: {
           </details>
         </article>
       ) : (
-        <SetupOverview setup={setup} inventory={inventory} />
+        <SetupOverview setup={setup} inventory={inventory} elements={analysis?.elements} />
       )}
     </section>
   )

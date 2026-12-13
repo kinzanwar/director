@@ -6,6 +6,7 @@ import { Icon } from '../Icon'
 import { PlanningReference } from '../reconstruct/PlanningReference'
 import { defaultOverlays, StudioCanvas, type Overlays } from './StudioCanvas'
 import { fittedViewport, zoomAt, zoomLimits, type Viewport } from './geometry'
+import { initialOrbit, type StudioMode } from './projection'
 import { StudioInspector } from './StudioInspector'
 
 const overlayControls: { id: keyof Overlays; label: string }[] = [
@@ -25,6 +26,8 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
   onEdit: () => void
   onRegenerate: () => void
 }) {
+  const [mode, setMode] = useState<StudioMode>('studio')
+  const [orbit, setOrbit] = useState(initialOrbit)
   const [view, setView] = useState<Viewport>(fittedViewport)
   const [overlays, setOverlays] = useState<Overlays>(defaultOverlays)
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -41,6 +44,7 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
 
   function reset() {
     setView(fittedViewport)
+    setOrbit(initialOrbit)
     setOverlays(defaultOverlays)
     setSelectedId(null)
   }
@@ -49,15 +53,21 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
     return (
       <section className="studio-plate" aria-label={isExpanded ? 'Expanded studio canvas' : 'Studio canvas'}>
         <header className="studio-plate-header">
-          <div><h2>Overhead plan</h2><p>{bounds.unit === 'relative'
-            ? 'Relative layout'
+          <div><h2>{mode === 'studio' ? 'Studio view' : 'Overhead plan'}</h2><p>{bounds.unit === 'relative'
+            ? inventory.environment.location === 'outdoor' ? 'Outdoor working area · relative scale' : 'Relative layout'
             : `${numbers.format(bounds.width)} × ${numbers.format(bounds.depth)} ${bounds.unit} working area`}</p></div>
+          <div className="studio-view-actions">
+            <div role="group" className="studio-mode-switch" aria-label="Studio view">
+              <button type="button" aria-pressed={mode === 'studio'} onClick={() => { setMode('studio'); setView(fittedViewport) }}>Studio</button>
+              <button type="button" aria-pressed={mode === 'overhead'} onClick={() => { setMode('overhead'); setView(fittedViewport) }}>Overhead</button>
+            </div>
           {isExpanded
             ? <button type="button" onClick={() => dialog.current?.close()}><Icon name="close" /> Close preview</button>
             : <button type="button" onClick={() => { dialog.current?.showModal(); setExpanded(true) }}><Icon name="expand" /> Expand</button>}
+          </div>
         </header>
         <StudioCanvas scene={setup.scene} inventory={inventory} view={view} setView={setView}
-          selected={selected?.id ?? null} onSelect={setSelectedId} overlays={overlays} />
+          selected={selected?.id ?? null} onSelect={setSelectedId} overlays={overlays} mode={mode} orbit={orbit} />
         <div className="studio-tools">
           <div role="group" aria-label="Viewport controls" className="studio-tool-group">
             <button type="button" aria-label="Zoom out" disabled={view.zoom <= zoomLimits.min}
@@ -67,6 +77,10 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
               onClick={() => setView((previous) => zoomAt(previous, 1.25, { width: 0, height: 0 }))}><Icon name="plus" /></button>
             <button type="button" onClick={() => setView(fittedViewport)}>Fit scene</button>
             <button type="button" onClick={reset}>Reset view</button>
+            {mode === 'studio' && <>
+              <button type="button" aria-label="Orbit left" title="Orbit left" onClick={() => setOrbit((value) => (value - 30) % 360)}>↶</button>
+              <button type="button" aria-label="Orbit right" title="Orbit right" onClick={() => setOrbit((value) => (value + 30) % 360)}>↷</button>
+            </>}
           </div>
           <div role="group" aria-label="Diagram overlays" className="studio-tool-group">
             {overlayControls.map(({ id, label }) => (
@@ -81,8 +95,8 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
             document.getElementById(inspectorId)?.focus()
           }}>Inspect {selected ? 'selection' : 'setup'} <Icon name="arrow" /></a>}
           {isExpanded && selected && <span>{selected.label} · {selected.fixed ? 'Fixed' : 'Movable'}</span>}
-          <span>Drag empty space to pan · near edge is the camera side</span>
-          <span>Guides and unsized symbols are illustrative</span>
+          <span>Drag empty space to pan</span>
+          <span>Placement and light guides are illustrative</span>
         </footer>
       </section>
     )
@@ -102,7 +116,7 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
         </div>
         <div className="studio-rail">
           {active && <PlanningReference reference={reference} analysis={analysis} inventory={inventory} showInventory={false} />}
-          <StudioInspector id={inspectorId} setup={setup} inventory={inventory} object={selected} onSelect={setSelectedId} />
+          <StudioInspector analysis={analysis} id={inspectorId} setup={setup} inventory={inventory} object={selected} onSelect={setSelectedId} />
         </div>
       </div>
       <dialog ref={dialog} className="studio-dialog" aria-label="Expanded photography studio" onClose={() => setExpanded(false)}>
