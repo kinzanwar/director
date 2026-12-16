@@ -1,6 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import type { ReferenceAnalysis, ReferencePhoto } from '../lib/analysis'
-import { cameraControls, emptyInventory, type CameraControl, type EquipmentCategory, type Inventory } from '../lib/inventory'
+import { cameraControls, type CameraControl, type EquipmentCategory, type Inventory } from '../lib/inventory'
 import { generateSetup, type PhotographySetup } from '../lib/setup'
 import { StudioWorkspace } from './studio/StudioWorkspace'
 import { Icon } from './Icon'
@@ -18,20 +18,22 @@ const extraKit: { category: EquipmentCategory; name: string }[] = [
   { category: 'prop', name: 'Props' },
 ]
 
-export function Reconstruct({ reference, analysis }: {
+export function Reconstruct({ reference, analysis, inventory, setInventory, setup, view, setView, onGenerated }: {
   reference: ReferencePhoto | null
   analysis: ReferenceAnalysis | null
+  inventory: Inventory
+  setInventory: Dispatch<SetStateAction<Inventory>>
+  setup: PhotographySetup | null
+  view: 'inventory' | 'setup'
+  setView: (view: 'inventory' | 'setup') => void
+  onGenerated: (setup: PhotographySetup) => void
 }) {
-  const [inventory, setInventory] = useState<Inventory>(emptyInventory)
   const [section, setSection] = useState<Section>('Equipment')
   const [status, setStatus] = useState<'idle' | 'generating' | 'error'>('idle')
+  const [drafts, setDrafts] = useState<Partial<Record<EquipmentCategory, boolean>>>({})
+  const [draftWarning, setDraftWarning] = useState(false)
+  const hasDrafts = Object.values(drafts).some(Boolean)
   const [error, setError] = useState('')
-  const [view, setView] = useState<'inventory' | 'setup'>('inventory')
-  const [generated, setGenerated] = useState<{
-    reference: ReferencePhoto; analysis: ReferenceAnalysis; inventory: Inventory; setup: PhotographySetup
-  }>()
-  const setup = generated && generated.reference === reference && generated.analysis === analysis && generated.inventory === inventory
-    ? generated.setup : null
   const studioOpen = view === 'setup' && Boolean(setup)
   const pending = useRef<AbortController | null>(null)
   const sectionHeading = useRef<HTMLHeadingElement>(null)
@@ -46,7 +48,6 @@ export function Reconstruct({ reference, analysis }: {
   }, [studioOpen])
 
   useLayoutEffect(() => {
-    setGenerated(undefined)
     setStatus('idle')
     setError('')
     setView('inventory')
@@ -54,9 +55,19 @@ export function Reconstruct({ reference, analysis }: {
       pending.current?.abort()
       pending.current = null
     }
-  }, [reference, analysis])
+  }, [reference, analysis, setView])
+
+  function canAdvance() {
+    if (!hasDrafts) return true
+    setDraftWarning(true)
+    setView('inventory')
+    setSection('Equipment')
+    requestAnimationFrame(() => document.getElementById('pending-inventory')?.focus())
+    return false
+  }
 
   function openSection(next: Section, moveFocus = false) {
+    if (next !== 'Equipment' && !canAdvance()) return
     setSection(next)
     if (moveFocus) requestAnimationFrame(() => sectionHeading.current?.focus())
   }
@@ -66,12 +77,11 @@ export function Reconstruct({ reference, analysis }: {
     pending.current = null
     setStatus('idle')
     setError('')
-    setGenerated(undefined)
     setInventory((previous) => ({ ...previous, [key]: value }))
   }
 
   async function runGeneration() {
-    if (!analysis || !reference || pending.current) return
+    if (!canAdvance() || !analysis || !reference || pending.current) return
     const controller = new AbortController()
     const timeout = AbortSignal.timeout(95_000)
     pending.current = controller
@@ -80,7 +90,7 @@ export function Reconstruct({ reference, analysis }: {
     try {
       const setup = await generateSetup(analysis, inventory, AbortSignal.any([controller.signal, timeout]))
       if (pending.current !== controller) return
-      setGenerated({ reference, analysis, inventory, setup })
+      onGenerated(setup)
       setStatus('idle')
       setView('setup')
     } catch (error) {
@@ -97,6 +107,7 @@ export function Reconstruct({ reference, analysis }: {
   const { equipment } = inventory
   const equipmentGroup = (category: EquipmentCategory) => (
     <EquipmentGroup category={category} items={equipment.items} showTitle={category === 'light' || category === 'lens'}
+      onPending={(pending) => setDrafts((previous) => ({ ...previous, [category]: pending }))}
       onChange={(items) => update('equipment', { ...equipment, items })} />
   )
 
@@ -119,7 +130,7 @@ export function Reconstruct({ reference, analysis }: {
       )}
       <div className="reconstruct-layout" hidden={studioOpen}>
         <div className="planning-work">
-            {setup && <button className="planning-text-button setup-back" type="button" onClick={() => setView('setup')}>View current setup</button>}
+            {setup && <button className="planning-text-button setup-back" type="button" onClick={() => { if (canAdvance()) setView('setup') }}>View current setup</button>}
             <nav className="planning-nav" aria-label="Inventory sections">
               {sections.map((name, index) => (
                 <button type="button" key={name} aria-current={section === name ? 'step' : undefined}
@@ -129,6 +140,7 @@ export function Reconstruct({ reference, analysis }: {
             <div className="planning-body">
               <h2 ref={sectionHeading} tabIndex={-1} className="planning-title">{section}</h2>
               <div hidden={section !== 'Equipment'}>
+                {hasDrafts && draftWarning && <p className="error" id="pending-inventory" tabIndex={-1} role="alert">Save or cancel your draft inventory entries before continuing.</p>}
                 <div className="planning-section">
                   <CameraChoice value={equipment.camera_type} onChange={(camera_type) => update('equipment', { ...equipment, camera_type, camera_controls: [] })} />
                   <details className="planning-disclosure">

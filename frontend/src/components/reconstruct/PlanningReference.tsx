@@ -63,7 +63,7 @@ export function PlanningReference({ reference, analysis, inventory, showInventor
 }) {
   return (
     <aside className="planning-rail" aria-label="Reference and inventory summary">
-      <section className="planning-reference" aria-labelledby="planning-reference-title">
+      <section className={`planning-reference${reference ? '' : ' planning-reference--empty'}`} aria-labelledby="planning-reference-title">
         <div className="planning-reference-header">
           <h2 id="planning-reference-title">Reference</h2>
           <a href="#analyze">{analysis ? 'View analysis' : reference ? 'Analyze photograph' : 'Add a reference'} <Icon name="arrow" /></a>
@@ -81,9 +81,17 @@ export function PlanningReference({ reference, analysis, inventory, showInventor
             <div><dt>Composition</dt><dd>{analysis.observations.composition}</dd></div>
           </dl>
         ) : (
-          <p className="planning-reference-empty">{reference
-            ? 'Complete Analyze to bring lighting and composition notes into this workspace.'
-            : 'You can start with the equipment you have. Reference notes will appear after Analyze.'}</p>
+          reference ? (
+            <p className="planning-reference-empty">Complete Analyze to bring lighting and composition notes into this workspace.</p>
+          ) : (
+            <div className="planning-reference-empty">
+              <div className="planning-frame-mark"><Icon name="frame" /></div>
+              <div>
+                <p><strong>No reference yet</strong></p>
+                <p>Start with your equipment. Add a reference to bring its lighting and composition into your plan.</p>
+              </div>
+            </div>
+          )
         )}
       </section>
       {showInventory && <InventorySummary inventory={inventory} />}

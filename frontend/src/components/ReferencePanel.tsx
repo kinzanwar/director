@@ -66,6 +66,19 @@ export function ReferencePanel({ reference, setReference, result, setResult }: {
     }
 
     const url = URL.createObjectURL(file.slice(0, file.size, mediaType))
+    const image = new Image()
+    image.src = url
+    try {
+      await image.decode()
+    } catch {
+      URL.revokeObjectURL(url)
+      if (attempt === selectionAttempt.current) setFileError('This photograph could not be opened. Export it again or choose another file.')
+      return
+    }
+    if (attempt !== selectionAttempt.current) {
+      URL.revokeObjectURL(url)
+      return
+    }
     resetAnalysis()
     setFileError('')
     setReference({ file, url })
@@ -162,10 +175,9 @@ export function ReferencePanel({ reference, setReference, result, setResult }: {
                   </div>
                   <p className="small-label">{busy ? 'Analysis in progress' : 'Reference study'}</p>
                   <h2>{busy ? 'Reading the photograph' : analysisError ? 'Analysis interrupted' : 'Look closer.'}</h2>
-                  <p>{busy
+                  <p role={analysisError ? 'alert' : undefined} className={analysisError ? 'error' : undefined}>{busy
                     ? 'Director is measuring the tones and palette, then examining light, framing, and camera perspective.'
                     : analysisError?.message || 'Study the light, composition, and color before planning how to recreate the frame.'}</p>
-                  {analysisError && <span className="visually-hidden" role="alert">{analysisError.message}</span>}
                   {busy ? (
                     <div className="reading-progress" aria-hidden="true"><span /></div>
                   ) : (
@@ -201,12 +213,12 @@ export function ReferencePanel({ reference, setReference, result, setResult }: {
             <h1 id="welcome-title">Read the light.</h1>
             <p className="welcome-description">Bring a photograph you want to recreate. Study how the frame was made, from the fall of a shadow to the placement of the camera.</p>
             <div className={`drop-target${dragging ? ' is-dragging' : ''}`} {...dragHandlers}>
-              <PhotographPicker id="choose-reference" className="button" onChoose={selectFile}>
+              <PhotographPicker id="choose-reference" descriptionId="reference-file-guidance" className="button" onChoose={selectFile}>
                 <Icon name="upload" /> Choose photograph
               </PhotographPicker>
               <div className="drop-instructions">
                 <p>Or drop a reference here</p>
-                <p className="file-guidance">JPEG, PNG, or WebP · Up to 12 MiB</p>
+                <p id="reference-file-guidance" className="file-guidance">JPEG, PNG, or WebP · Up to 12 MiB</p>
               </div>
             </div>
             {fileError && <p className="error" role="alert">{fileError}</p>}

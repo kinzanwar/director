@@ -58,7 +58,7 @@ export function StudioCanvas({ scene, inventory, view, setView, selected, onSele
     .map((object) => ({
       object,
       point: scenePoint(object, room),
-      kind: objectGlyph(object, inventory),
+      kind: objectGlyph(object, inventory, scene.objects),
       heading: sceneHeading(object, scene),
     }))
     .map((entry) => ({ ...entry, symbol: symbolScale(entry.object, entry.kind, room.scale, room, scene.bounds) }))

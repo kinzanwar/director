@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react'
 import { checkHealth, type Connection } from '../lib/health'
 
 const labels: Record<Connection, string> = {
-  checking: 'Checking API',
-  online: 'API connected',
-  offline: 'API unavailable',
+  checking: 'Connecting…',
+  online: 'Connected',
+  offline: 'Connection unavailable',
 }
 
 export function ConnectionStatus() {
@@ -33,7 +33,7 @@ export function ConnectionStatus() {
         {labels[status]}
       </span>
       {status === 'offline' && (
-        <button className="text-button" onClick={() => {
+        <button className="text-button" type="button" aria-label="Retry connection" onClick={() => {
           setStatus('checking')
           setAttempt((previous) => previous + 1)
         }}>

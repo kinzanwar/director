@@ -1,11 +1,12 @@
 import { architecturalForms, type ArchitecturalForm } from './architecturalForms'
+import { surfaceNameSuggestion } from '../../lib/surfaceNames'
 import type { Inventory } from '../../lib/inventory'
 import type { SceneObject } from '../../lib/setup'
 
 export type Glyph = ArchitecturalForm | 'phone' | 'camera' | 'person' | 'pet' | 'product' | 'window' | 'softbox' | 'ring'
   | 'led' | 'flash' | 'lamp' | 'diffuser' | 'reflector' | 'umbrella' | 'backdrop' | 'surface' | 'stand' | 'prop' | 'light' | 'table' | 'basket' | 'curtain' | 'cat' | 'dog' | 'chair'
 
-export function objectGlyph(object: SceneObject, inventory: Inventory): Glyph {
+export function objectGlyph(object: SceneObject, inventory: Inventory, objects: readonly SceneObject[] = []): Glyph {
   const item = inventory.equipment.items.find(({ id }) => id === object.item_id)
   const name = `${item?.name ?? ''} ${object.label}`.toLowerCase()
   if (object.source === 'ambient') return 'daylight'
@@ -44,7 +45,13 @@ export function objectGlyph(object: SceneObject, inventory: Inventory): Glyph {
       if (/umbrella/.test(name)) return 'umbrella'
       if (/reflect|bounce/.test(name)) return 'reflector'
       return 'diffuser'
-    case 'background': return /hill|terrain|tree|rock|ground|landscape/.test(name) ? 'terrain' : /wall|facade/.test(name) ? 'plane' : /chair|stool/.test(name) ? 'chair' : /table\b/.test(name) ? 'table' : /surface|counter|tabletop|platform/.test(name) ? 'surface' : 'backdrop'
+    case 'background': {
+      if (objects.some(({ relation }) => relation?.kind === 'on' && relation.parent_id === object.id)) {
+        return /\btable\b/.test(surfaceNameSuggestion(name) ?? name) ? 'table' : 'surface'
+      }
+      const surfaceName = surfaceNameSuggestion(name) ?? name
+      return /hill|terrain|tree|rock|ground|landscape/.test(surfaceName) ? 'terrain' : /wall|facade/.test(surfaceName) ? 'plane' : /chair|stool/.test(surfaceName) ? 'chair' : /table\b/.test(surfaceName) ? 'table' : /backdrop|fabric|curtain|paper/.test(surfaceName) ? 'backdrop' : 'surface'
+    }
     case 'support': return 'stand'
     case 'prop': return /basket/.test(name) ? 'basket' : /chair|stool/.test(name) ? 'chair' : /bottle|perfume/.test(name) ? 'bottle' : /plate|dish/.test(name) ? 'plate' : /bowl|container|planter/.test(name) ? 'vessel' : 'block'
   }

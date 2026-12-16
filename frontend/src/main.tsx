@@ -4,6 +4,8 @@ import { App } from './App'
 import './styles.css'
 import './reconstruct.css'
 import './studio.css'
+import './capture.css'
+import './refine.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

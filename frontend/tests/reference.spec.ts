@@ -258,3 +258,39 @@ test('recovers from a browser network failure and retains live analysis across s
   await expect(page.getByRole('article', { name: professional.title ?? 'Shoot plan' })).toHaveCount(0)
 
 })
+
+test('keyboard preview restores focus and a corrupt replacement keeps the reference', async ({ page }) => {
+  await page.goto('/#analyze')
+  await page.getByLabel('Choose photograph', { exact: true }).setInputFiles(referencePath)
+  await expectPhotograph(page, 'last-light.webp')
+  const expand = viewer(page).getByRole('button', { name: 'Expand preview' })
+  await expand.press('Enter')
+  const dialog = page.getByRole('dialog', { name: 'Expanded photograph preview' })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByRole('button', { name: 'Close expanded preview' })).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(expand).toBeFocused()
+  await viewer(page).getByLabel('Replace', { exact: true }).setInputFiles({
+    name: 'corrupt.jpg', mimeType: 'image/jpeg', buffer: Buffer.from([0xff, 0xd8, 0xff, 0x00]),
+  })
+  await expect(page.getByRole('alert')).toContainText('This photograph could not be opened.')
+  await expectPhotograph(page, 'last-light.webp')
+  await page.getByRole('link', { name: 'Capture', exact: true }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Take the photograph.' })).toBeFocused()
+  await expect(page.getByRole('link', { name: 'Go to Reconstruct' })).toBeVisible()
+})
+
+test('browser history closes an expanded viewer when leaving its stage', async ({ page }) => {
+  await page.goto('/#capture')
+  await page.getByRole('link', { name: 'Analyze', exact: true }).click()
+  await page.getByLabel('Choose photograph', { exact: true }).setInputFiles(referencePath)
+  await viewer(page).getByRole('button', { name: 'Expand preview' }).press('Enter')
+  await expect(page.getByRole('dialog', { name: 'Expanded photograph preview' })).toBeVisible()
+
+  await page.goBack()
+  await expect(page).toHaveURL(/#capture$/)
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Take the photograph.' })).toBeFocused()
+  await page.getByRole('link', { name: 'Go to Reconstruct' }).press('Enter')
+  await expect(page.getByRole('heading', { name: 'Plan your shoot.' })).toBeVisible()
+})

@@ -65,7 +65,7 @@ export function placeLabels(anchors: LabelAnchor[], size: Size, selected: string
   }))
   return [...anchors].sort((a, b) => Number(b.id === selected) - Number(a.id === selected)).flatMap((anchor) => {
     const text = anchor.text
-    const width = Math.max(46, text.length * 7.45 + 15)
+    const width = Math.max(46, text.length * 8 + 15)
     const height = 24
     const gap = anchor.radius + 6
     const boxes = [

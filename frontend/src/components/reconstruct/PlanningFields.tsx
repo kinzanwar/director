@@ -1,3 +1,4 @@
+import { surfaceNameSuggestion } from '../../lib/surfaceNames'
 import {
   ambientOptions, cameraOptions, locationOptions, priorityOptions, sizeOptions, spaceOptions, subjectOptions,
   windowOptions, windowPlacementOptions, type CreativeConstraints, type Environment,
@@ -136,6 +137,8 @@ export function EnvironmentFields({ value, onChange }: {
             onChange={(subject_size) => onChange({ ...value, subject_size })} />
           <NotesField label="Fixed backgrounds or surfaces" hint="For example, a white wall, kitchen counter, or patio."
             value={value.fixed_surfaces} onChange={(fixed_surfaces) => onChange({ ...value, fixed_surfaces })} />
+          {value.fixed_surfaces && surfaceNameSuggestion(value.fixed_surfaces) &&
+            <p className="planning-hint">Did you mean “{surfaceNameSuggestion(value.fixed_surfaces)}”?</p>}
           <NotesField label="Placement or movement limits" hint="For example, a walkway must stay clear or lights cannot be mounted."
             value={value.movement_restrictions} onChange={(movement_restrictions) => onChange({ ...value, movement_restrictions })} />
         </div>

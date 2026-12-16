@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReferenceAnalysis, ReferencePhoto } from '../../lib/analysis'
 import type { Inventory } from '../../lib/inventory'
 import type { PhotographySetup } from '../../lib/setup'
@@ -34,6 +34,10 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
   const [expanded, setExpanded] = useState(false)
   const inspectorId = useId()
   const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const preview = dialog.current
+    if (expanded && preview && !preview.open) preview.showModal()
+  }, [expanded])
   const selected = setup.scene.objects.find(({ id }) => id === selectedId)
   const { bounds } = setup.scene
 
@@ -63,7 +67,7 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
             </div>
           {isExpanded
             ? <button type="button" onClick={() => dialog.current?.close()}><Icon name="close" /> Close preview</button>
-            : <button type="button" onClick={() => { dialog.current?.showModal(); setExpanded(true) }}><Icon name="expand" /> Expand</button>}
+            : <button type="button" onClick={() => { setExpanded(true) }}><Icon name="expand" /> Expand</button>}
           </div>
         </header>
         <StudioCanvas scene={setup.scene} inventory={inventory} view={view} setView={setView}
@@ -108,7 +112,8 @@ export function StudioWorkspace({ active, setup, inventory, reference, analysis,
         <div className="studio-main">
           <div className="setup-actions studio-actions">
             <button type="button" className="planning-outline-button" onClick={onEdit}>Edit inventory</button>
-            <button type="button" className="button" disabled={generating} onClick={onRegenerate}>Regenerate setup</button>
+            <button type="button" className="planning-outline-button" disabled={generating} onClick={onRegenerate}>Regenerate setup</button>
+            <a className="button" href="#capture">Continue to Capture <Icon name="arrow" /></a>
           </div>
           {generating && <p className="setup-status" role="status">Reworking the setup around your inventory…</p>}
           {error && <p className="error" role="alert">{error}</p>}

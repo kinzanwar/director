@@ -1,93 +1,85 @@
 # Director
 
-Director is a photography recreation studio. Its four stages take you from a reference photograph through analysis, a setup tailored to your equipment, shooting instructions, and feedback on a new attempt.
+Director helps photographers recreate a reference image with the equipment and space they actually have. A photograph suggests how a scene was lit and framed, but leaves out many of the decisions needed to set up a new shoot. Director turns those visual clues into a plan, guides the shoot, and helps the photographer compare attempts.
 
-Analyze is available. Choose or drop a photograph to open the reference viewer. You can fit, zoom, expand, or overlay a rule-of-thirds grid. Select **Analyze photograph** for measured palette and luminance, AI observations, and confidence-rated setup estimates. Reconstruct turns a completed reference analysis and your resources into a personalized photography setup. Capture and Refine are planned.
+The workspace keeps the reference, inventory, setup, and attempts available as you move between stages. You can inspect a suggested placement in the Studio, follow it as a checklist on set, then compare photographs and measurements directly. In a chat interface, you would need to reconstruct that context from earlier messages and organize the plan and results yourself.
+
+## Workflow
+
+| Stage | What you can do |
+| --- | --- |
+| **Analyze** | Choose or drop a reference, inspect it with zoom and a rule-of-thirds guide, and request an analysis. The results separate measured color and luminance from visual observations and confidence-rated inferences about the setup. |
+| **Reconstruct** | Record your equipment, available space, and creative brief, then select **Generate setup** in **Creative brief**. Inspect proposed positions and reference cues in an interactive angled or overhead Studio with orbit, pan, zoom, and lighting and framing guides. |
+| **Capture** | Follow a shooting sequence based on the validated plan. Use the reference, placement cues, and available camera settings as you work through the steps and record your progress. |
+| **Refine** | Compare a reference and multiple attempts side by side, with a slider, or as an overlay. Request a photographic critique for each attempt. Use **Between attempts** to review how the measured differences changed and revisit the earlier critique's advice. |
 
 ## Run locally
 
-Use Node.js 22.12+ (or 24 LTS) with npm and Python 3.12. Run these commands from the repository root.
+You need **Node.js 22.12 or later in the Node 22 line, or Node 24 LTS**, npm, and **Python 3.12**. The commands below use a macOS or Linux shell. On Windows, use `py -3.12` to create the virtual environment and `.venv\Scripts\python.exe` for commands that use its interpreter.
 
-In the first terminal, install and start FastAPI.
+From the repository root on a fresh clone, install dependencies and create the local configuration.
 
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r backend/requirements.txt
+npm --prefix frontend ci
+cp .env.example .env
+```
+
+Set the following values in the root `.env` file or in the backend process environment. Leave the example file free of credentials.
+
+| Variable | Value |
+| --- | --- |
+| `LITELLM_BASE_URL` | The OpenAI-compatible API root provided for the course gateway. Director appends `/chat/completions`. |
+| `LITELLM_API_KEY` | Your gateway key. Keep it on the server. |
+| `LITELLM_MODEL` | Optional model override. The default is `external/sonnet-5-5`. Use a model with image input support for Analyze and Refine. |
+
+Start FastAPI in one terminal and Vite in another. Run both commands from the repository root.
+
+```sh
 .venv/bin/python -m uvicorn director.main:app --app-dir backend --reload --host 127.0.0.1 --port 8000
 ```
 
-In another terminal, install and start Vite.
-
 ```sh
-npm --prefix frontend ci
 npm --prefix frontend run dev
 ```
 
-Open [Director](http://localhost:5173). The status in the header should read **API connected**. Vite forwards requests under `/api` to FastAPI. To check the API directly, request [GET /api/health](http://127.0.0.1:8000/api/health). It returns `{"status":"ok"}` when FastAPI is up. The [OpenAPI documentation](http://127.0.0.1:8000/docs) is also available.
+- Open the [Director workspace](http://127.0.0.1:5173). **Connected** means the local backend answered its health check.
+- Open [API health](http://127.0.0.1:8000/api/health) to verify `{"status":"ok"}`, or [Swagger UI](http://127.0.0.1:8000/docs) to inspect the API.
+- To verify the AI workflow with valid credentials, upload a supported photograph and select **Analyze photograph**. A successful result includes measurements and observations. Basic navigation, inventory entry, and the local photograph viewers work without credentials.
 
-## Configuration
+| If you see | Check |
+| --- | --- |
+| **Connection unavailable** | Start FastAPI on port 8000 and use **Retry**. Vite proxies `/api` to that address. If a startup command reports an occupied port, check whether Director is already serving it. The documented frontend and backend ports are 5173 and 8000. |
+| A healthy backend but a failed AI request | Check the gateway API root, key, model access, and model capabilities. Restart the backend after changing process environment variables. Retry later if the gateway is busy. |
+| A photograph that fails to open or analyze | Export a still JPEG, PNG, or WebP. Each upload is limited to 12 MiB, 24 megapixels, and 8,192 pixels on either side. |
+| **Generate setup** is unavailable | Complete Analyze and open **Creative brief**. Save or cancel any draft equipment entries before advancing. |
+| Playwright reports a missing browser | Run the Chromium installation command below. Keep both development servers running for browser tests. |
 
-For a fresh checkout, run `cp .env.example .env` from the repository root and fill in the gateway base URL and key locally. Basic navigation and inventory editing can run without gateway credentials. Analyze and setup generation require gateway access.
+## Architecture and course concepts
 
+React and TypeScript manage the workflow, tab state, visualizations, and local photograph comparisons. FastAPI validates requests, prepares and measures images with Pillow and NumPy, and calls the LiteLLM gateway asynchronously. Pydantic validates AI outputs before the frontend uses them.
 
-Server settings in `backend/director/config.py` read `LITELLM_BASE_URL`, `LITELLM_API_KEY`, and the optional `LITELLM_MODEL` from the repository-root `.env` or the backend process environment. The model defaults to `external/sonnet-5-5`. The existing `.env` is ignored by Git. Keep gateway settings on the server and reserve `VITE_` variables for public values.
+The implementation demonstrates multimodal prompting, role-specific system prompts, task orchestration, structured output validation, and the use of deterministic computations to ground and validate model output. `VisualAnalyst.analyze()` examines one image, `StudioDirector.generate()` converts analysis and inventory into a scene, and `PhotographicCritic.compare()` evaluates two images. The Studio and shooting checklist run locally from the validated scene. See the [technical guide](ARCHITECTURE.md) for the source paths, scene resolution, recovery rules, and measurement formulas. [Development notes](DEVELOPMENT.md) preserve the implementation history and scene conventions.
 
-The health endpoint checks FastAPI independently of gateway credentials. The base URL should be the OpenAI-compatible API root configured by the course. Director appends `/chat/completions`.
+## Privacy and limitations
 
-## Reference analysis
+Director keeps the reference, setup, shooting progress, and attempt history in the current browser tab. Reloading clears that state. The backend processes image uploads in memory. For Analyze and Refine, it sends resized JPEG copies with original image metadata removed to the configured gateway. Reconstruct sends structured analysis and inventory without resending the image. Refine also sends relevant setup and inventory context when a current setup exists. Gateway retention is governed by the configured provider.
 
-- The native file picker and drag-and-drop share a local format check. A supported selection opens the viewer immediately, and analysis starts only when you select **Analyze photograph**.
-- The API accepts still JPEG, PNG, and WebP images up to 12 MiB, 24 megapixels, and 8,192 pixels on either side. Director validates the decoded format independently of the filename and browser MIME label, uses the primary JPEG from JPEG-family MPO files, and applies EXIF orientation. Export unsupported formats as JPEG, PNG, or WebP.
-- **Analyze photograph** uploads the file to FastAPI. The server measures it in memory and sends a resized JPEG with a maximum edge of 1,600 pixels and no original EXIF metadata to the configured gateway. Images and results are kept in the browser tab while navigating within Director, and are cleared on refresh. Director does not store a server-side copy.
-- The measured palette and 32-bin luminance histogram summarize the rendered image. Light direction, softness, and camera perspective are estimates from visible cues. The results can change with model output.
-- To call the API directly, send raw image bytes to `POST /api/reference/analysis` as `application/octet-stream` or with a supported image `Content-Type`.
+Image statistics summarize the rendered frame. Lighting, framing, and photographic quality are model judgments. Studio positions and heights are proposed, and lighting guides are illustrative. A setup depends on the accuracy of the inventory and room inputs. Verify real-world clearance and equipment compatibility before shooting. The Studio displays the positions in the generated plan and provides controls for inspection and navigation.
 
-```sh
-curl --fail-with-body -H 'Content-Type: image/png' --data-binary @reference.png \
-  http://127.0.0.1:8000/api/reference/analysis
-```
+## Tests and production build
 
-## Reconstruct inventory
-
-Open **Continue to Reconstruct** from a completed analysis, or open **Reconstruct** directly to start without a reference. Use **Equipment**, **Space & subject**, and **Creative brief** to record available gear, quantities, environmental constraints, and preferences. Camera model, lenses, measured dimensions, and notes are optional. Blank or unknown values remain unspecified. Switching between meters and feet converts measurements already entered.
-
-The reference, analysis, inventory, and generated setup persist across workflow navigation in the open tab and clear on refresh. Select **Generate setup** in **Creative brief** after Analyze is complete. The request to `POST /api/reconstruct/setup` validates the inventory and completed analysis before sending them to the Studio Director. It does not resend the photo or rerun the Visual Analyst. The optional camera-controls checklist is the source of supported settings.
-
-The generated plan includes placement, reference cues, compromises, and on-site checks. **Edit inventory** returns to your inputs, and **Regenerate setup** requests a new plan. Changing the photo, analysis, or inventory invalidates the prior setup. The plan accounts for significant reference elements and calls out unavailable resources or confirmed substitutes. The studio opens as soon as a setup is generated. Its default angled view draws dimensional miniatures from the validated setup. Switch between **Studio** and **Overhead**, or use **Orbit left** and **Orbit right** to see around the arrangement. Both views preserve the selected object. Select an object on the plan or in the inspector to see its placement, proposed height when available, purpose, and reference cue. The reference stays alongside the plan on desktop and is available below the diagram on smaller screens.
-
-Drag open space or use the arrow keys with the diagram focused to pan. Use the zoom buttons or +/−, **Fit scene** to recenter, and **Reset view** to restore the default view. **Expand** opens the larger diagram. Grid, labels, lighting coverage, and camera framing can each be switched off. The plan can show layered arrangements such as a subject in a basket on a table, with each object available in the inspector. Lighting guides and miniature dimensions without supplied measurements are illustrative. The studio uses no extra model calls and equipment positions cannot be edited yet.
-
-## Tests
+Run these commands from the repository root. Install Chromium once and keep both development servers running for the frontend suite.
 
 ```sh
 .venv/bin/python -m pip install -r backend/requirements-dev.txt
 PYTHONPATH=backend .venv/bin/python -m pytest backend/tests
-```
-
-The automated tests use generated images and isolated gateway doubles. A live smoke test requires the course gateway credentials and can use the API command above with a small synthetic image you generate locally.
-
-With both development servers running, run the Chromium suite. Studio tests use isolated setup fixtures for reproducible desktop and mobile scenarios.
-
-```sh
 npm --prefix frontend exec -- playwright install chromium
 npm --prefix frontend run test:browser
-```
-
-Set `DIRECTOR_LIVE_TEST=1` to run the live gateway journey with the bundled editorial image and compare a phone-only kit with a measured mirrorless-and-LED setup. Set `DIRECTOR_CAPTURE_SCREENSHOTS=1` to save browser screenshots, and use `DIRECTOR_TEST_OUTPUT` to choose the output directory.
-
-## Build
-
-```sh
 npm --prefix frontend run build
 ```
 
-Vite emits the production frontend in `frontend/dist/`. Serve that directory and route `/api/*` to FastAPI on the same origin when deploying.
+Backend tests use synthetic images and mocked gateway responses. Browser tests that need analysis, setup, or critique responses use local fixtures and mocked requests. One live gateway test is opt-in and skipped by default. `DIRECTOR_CHROME` can point Playwright to a compatible installed Chromium executable.
 
-## Repository layout
-
-- `frontend/src/components/` holds workflow navigation, connection status, the reference uploader, and the analysis results view.
-- `frontend/src/lib/` holds the stage definitions and typed API clients.
-- `frontend/src/styles.css` defines the color, typography, and spacing tokens alongside the application styles.
-- `backend/director/api/` holds FastAPI routes and their Pydantic contracts.
-- `backend/director/analysis/` contains image preparation, deterministic measurements, and the visual analyst and its result schemas.
-- `backend/director/gateway.py` and `backend/director/config.py` own gateway transport and configuration.
+The production command type-checks the frontend and writes static files to `frontend/dist/`. Serve that directory and route `/api/*` to FastAPI on the same origin.

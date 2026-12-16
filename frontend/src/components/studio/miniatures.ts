@@ -39,7 +39,6 @@ export function miniatureBase(object: SceneObject, kind: Glyph, model: Facets, p
 const graphite = '#353c38'
 const metal = '#747d70'
 const cream = '#ddccab'
-const dark = '#242822'
 
 export function buildMiniature(kind: Glyph, center: Point3, heading: number, model: Facets): Face[] {
   const faces: Face[] = []

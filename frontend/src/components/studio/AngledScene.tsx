@@ -45,7 +45,7 @@ export function AngledScene({ id, scene, inventory, size, orbit, view, overlays,
   const outdoor = inventory.environment.location === 'outdoor'
   const { entries, faces, resolved, project } = useMemo(() => {
     const raw = new Map(objects.map((object) => {
-      const kind = objectGlyph(object, inventory)
+      const kind = objectGlyph(object, inventory, objects)
       return [object.id, {
         object, kind, model: miniatureSize(kind, object, bounds),
         heading: sceneHeading(object, scene),

@@ -16,7 +16,7 @@
 - [x] Render palette, observations, and inferred setup alongside the reference. Keep the selection and results mounted across stages, and support replacement and retries.
 - [x] Cover image validation and measurements, strict response parsing, and gateway errors with automated tests. Exercise the real API with a synthetic image.
 - [x] Build the dark reference viewer with fit, zoom, expanded preview, and a rule-of-thirds overlay aligned to the photograph. The inspector separates rendered-image measurements from AI observations and setup estimates.
-- [x] Allow supported images whose browser MIME label and decoded format differ. Pillow identified the reported `IMG_1115.jpg` as MPO. Its primary JPEG is decoded, oriented, and re-encoded through the existing path. Auxiliary frames are ignored.
+- [x] Allow supported images whose browser MIME label and decoded format differ. Pillow can identify supported JPEG-family uploads as MPO. Its primary JPEG is decoded, oriented, and re-encoded through the existing path. Auxiliary frames are ignored.
 - [x] Verify the native chooser, same-file reselection, replacement, removal, and drag-and-drop in Chromium. Check file signatures locally for immediate feedback, normalize the preview MIME type from the signature, and send the untouched source bytes through the existing backend decoder. Keep the native input associated with each visible upload control.
 - [x] Give the welcome spread and analysis workspace independent, full-width layouts. Cover 1440, 1600, 1920, and 390 px widths in the browser suite. The optional live test exercises loading, network retry, viewer controls, and stage retention through the browser.
 - The welcome editorial, *Last light*, is an original AI-generated asset created for Director. The web-optimized image is bundled at `frontend/src/assets/last-light.webp` and labeled as inspiration in the interface.
@@ -27,7 +27,7 @@
 - [x] Collect camera choice, optional model and lenses, lighting and modifiers, supports, backgrounds, and props. Allow custom labels, editable quantities, and removal.
 - [x] Capture approximate locations and space, optional dimensions in meters or feet, available light and control, subject size, and practical restrictions. Preserve unspecified values as null and clear window placement when the user removes window availability.
 - [x] Capture creative priority, existing-equipment and improvisation preferences, and optional notes. Share the photo and analysis across stages and keep the inventory in tab memory.
-- [x] Validate the typed inventory through a dedicated Pydantic schema and a stateless API endpoint. Keep the result ready to pair with analysis as input to the future Studio Director agent.
+- [x] Validate the typed inventory through a dedicated Pydantic schema and a stateless API endpoint. Keep the result ready to pair with analysis as input to the Studio Director agent.
 - [x] Generate a personalized setup with the Studio Director, independently of the Visual Analyst. Reuse the completed visual findings and measured palette, luminance summary, and dimensions. The agent uses the shared asynchronous gateway, validates each result locally, and makes at most one correction attempt for invalid model output.
 - [x] Return a scene with stable IDs, source and inventory links, one camera and subject, lighting roles, layout bounds, orientation, proposed elevation, and placement and reference notes. Keep the scene document separate from the descriptive brief so future canvas edits can update it without inference.
 - [x] Enforce confirmed camera controls, inventory category and copy counts, stationary environmental objects, known bounds and ceiling, and window wall constraints. Optional unconfirmed household alternatives are kept outside the scene and require permission. Existing-equipment-only takes precedence.
@@ -50,7 +50,7 @@ The validator can enforce numeric bounds and resource rules. Placement and movem
 
 ### Universal scene representation
 
-Analysis carries a bounded list of significant reference elements, evidence, confidence, and links between elements. Reconstruction accounts for every element as represented, substituted with a confirmed resource, or unavailable with an explanation. Server validation checks inventory, role compatibility, and high- or medium-confidence support and containment links. Older analyses without an element list continue to work, with semantic details available through their existing notes.
+Analysis carries a bounded list of significant reference elements, evidence, confidence, and links between elements. Reconstruction accounts for every element as represented, substituted with a confirmed resource, unavailable with an explanation, or unresolved pending confirmation. Server validation checks inventory, role compatibility, and high- or medium-confidence support and containment links. Older analyses without an element list continue to work, with semantic details available through their existing notes.
 
 Scene objects carry world coordinates, ID-based relationships and aim targets, and optional qualitative form, scale, and confidence hints. Explicitly supplied footprints override illustrative category dimensions. Dimensions taken from the reference image remain qualitative. Both views resolve forms locally through shared archetypes for equipment, people, groups, containers, tabletop objects, and outdoor geometry. Unknown objects use labeled solids with the same material treatment. Ambient daylight is an annotation in an open working area. Synthetic scene fixtures exercise the browser independently of the gateway.
 
@@ -62,14 +62,15 @@ Setup generation logs the gateway completion category or a validation rule, with
 
 ## 3. Capture
 
-- Generate practical shooting instructions from the current setup, including placement order, starting camera settings, and what to look for in a test frame.
+- [x] Build the shooting sequence locally from the validated setup and confirmed camera controls. Show reference cues, unresolved resources, and compromises alongside the steps. Keep progress in the current tab and reset it when the setup or its inputs change.
 - Keep the instructions synchronized with canvas edits and explain settings that depend on the camera or available light.
 
 ## 4. Refine
 
-- Add attempt uploads and a side-by-side reference comparison.
-- Implement a critic agent that ranks visible differences and recommends specific adjustments the user can make with their setup.
-- Track attempts alongside their associated setup so users can see what they changed.
+- [x] Validate and preview photographs locally. Share zoom and pan across side-by-side, slider, overlay, and expanded views. Keep the filmstrip and viewing preferences in tab memory for the current reference.
+- [x] Add an opt-in multimodal critique with visible evidence and up to three prioritized adjustments. Prepare both images in memory, keep deterministic whole-image measurements separate, and send both photographs in a single gateway request under normal conditions. Allow one recovery attempt for malformed responses within the overall timeout.
+- [x] Preserve each attempt with its critique and measurements until it is removed or the reference changes. Switching attempts keeps in-flight comparisons attached to the correct photograph.
+- [x] Compare the current attempt with an earlier critiqued attempt using each measurement’s absolute distance from the reference.
 
 ## 5. Final project validation
 
@@ -79,5 +80,7 @@ Setup generation logs the gateway completion category or a validation rule, with
 - Prepare an evaluated demo that identifies expected model uncertainty and labels any offline fixtures.
 
 ## Architecture
+
+See the [technical guide](ARCHITECTURE.md) for the current implementation and source entry points.
 
 Keep HTTP endpoints responsible for parsing and validating requests. Run Pillow and NumPy work off the event loop, and reuse an asynchronous gateway HTTP client for the lifetime of the FastAPI process. Keep model output validation in the agent so each workflow stage can use its own contract. Give the visual analyst, studio director, and critic their own input and output schemas, and keep deterministic image measurements callable without the gateway. Use stable setup coordinates and units as the contract between the backend and the SVG canvas.

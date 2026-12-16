@@ -62,9 +62,18 @@ export function PhotographViewer({ url, filename, onChoose, onPreviewError, onRe
   onRemove: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const closePreview = useRef<HTMLButtonElement>(null)
   const [zoom, setZoom] = useState(0)
   const [grid, setGrid] = useState(false)
   const [expanded, setExpanded] = useState(false)
+
+  useEffect(() => {
+    const preview = dialog.current
+    if (expanded && preview && !preview.open) {
+      preview.showModal()
+      closePreview.current?.focus()
+    }
+  }, [expanded])
 
   function toolbar(inDialog: boolean) {
     return (
@@ -80,12 +89,11 @@ export function PhotographViewer({ url, filename, onChoose, onPreviewError, onRe
         <button type="button" aria-pressed={grid} onClick={() => setGrid(!grid)}
           aria-label="Rule-of-thirds grid" title="Rule-of-thirds grid"><Icon name="grid" /></button>
         {inDialog ? (
-          <button type="button" aria-label="Close expanded preview" onClick={() => dialog.current?.close()}>
+          <button ref={closePreview} type="button" aria-label="Close expanded preview" onClick={() => dialog.current?.close()}>
             <Icon name="close" />
           </button>
         ) : (
           <button type="button" aria-label="Expand preview" title="Expand preview" onClick={() => {
-            dialog.current?.showModal()
             setExpanded(true)
           }}><Icon name="expand" /></button>
         )}
